@@ -82,9 +82,24 @@ function motion() {
   // výbuch znaku do galaxie riadi particles.ts (v čase, po dopade štvorca)
 
   /* ---------- PRÍBEH: slová sa rozsvecujú ---------- */
+  const splitWords = (el: Element) => {
+    [...el.childNodes].forEach((n) => {
+      if (n.nodeType === 1) return splitWords(n as Element);
+      if (n.nodeType !== 3) return;
+      const f = document.createDocumentFragment();
+      n.textContent!.split(/([ \n\t]+)/).forEach((w) => {
+        if (!w) return;
+        if (!w.trim()) return f.appendChild(document.createTextNode(w));
+        const s = document.createElement("span");
+        s.className = "word";
+        s.textContent = w;
+        f.appendChild(s);
+      });
+      n.replaceWith(f);
+    });
+  };
   $$<HTMLElement>(".story .reveal").forEach((p) => {
-    const words = p.textContent!.split(/([ \n\t]+)/);
-    p.innerHTML = words.map((w) => (w.trim() ? `<span class="word">${w}</span>` : w)).join("");
+    splitWords(p); // slová do <span>, odkazy v texte ostanú zachované
     gsap.to($$(".word", p), {
       color: "#FFFFFF",
       stagger: 0.1,
