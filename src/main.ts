@@ -9,6 +9,8 @@ import { initQuiz } from "./quiz";
 import { initParticles } from "./particles";
 
 gsap.registerPlugin(ScrollTrigger);
+// po načítaní sa prepočíta raz na konci prípravy animácií (nižšie), nie pri každej udalosti zvlášť
+ScrollTrigger.config({ autoRefreshEvents: "visibilitychange,DOMContentLoaded,resize" });
 
 const $ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector(s) as T;
 const $$ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => Array.from(r.querySelectorAll(s)) as T[];
@@ -50,7 +52,9 @@ if (reduced) {
   motion();
 }
 
-function motion() {
+async function motion() {
+  // príprava animácií po častiach: každá sekcia je samostatná úloha, aby prehliadač medzi nimi stihol vykresliť stránku
+  const pause = () => new Promise<void>((r) => setTimeout(r, 0));
   const mm = gsap.matchMedia();
 
   /* ---------- HERO: pri scrolle dopadne štvorec na znak ---------- */
@@ -81,6 +85,7 @@ function motion() {
     .to(".hero-mark", { scale: 0.9, ease: "none", duration: 0.6 }, 1.25);
   // výbuch znaku do galaxie riadi particles.ts (v čase, po dopade štvorca)
 
+  await pause();
   /* ---------- PRÍBEH: slová sa rozsvecujú ---------- */
   const splitWords = (el: Element) => {
     [...el.childNodes].forEach((n) => {
@@ -108,6 +113,7 @@ function motion() {
     });
   });
 
+  await pause();
   /* ---------- UKÁŽKY: agent pracuje ---------- */
   const steps = $$(".step");
   const setStep = (i: number) => steps.forEach((s, k) => s.classList.toggle("is-on", k === i));
@@ -170,6 +176,7 @@ function motion() {
   });
   demo.to({}, { duration: 0.6 });
 
+  await pause();
   /* ---------- SLUŽBY: vodorovný posun (počítač) ---------- */
   mm.add("(min-width: 901px)", () => {
     const track = $(".track");
@@ -186,9 +193,11 @@ function motion() {
     );
   });
 
+  await pause();
   /* ---------- PRE KOHO: nadpis sa posúva ---------- */
   gsap.fromTo(".who .big", { xPercent: 8 }, { xPercent: -4, ease: "none", scrollTrigger: { trigger: ".who", start: "top bottom", end: "bottom top", scrub: true } });
 
+  await pause();
   /* ---------- POSTUP: čiara a body ---------- */
   const lis = $$(".proc li");
   gsap.to(".proc-fill", {
@@ -200,9 +209,11 @@ function motion() {
   });
   lis.forEach((l, i) => gsap.from(l, { y: 30, opacity: 0, duration: 0.8, delay: i * 0.08, ease: "power3.out", scrollTrigger: { trigger: ".proc", start: "top 80%" } }));
 
+  await pause();
   /* ---------- INSTAGRAM ---------- */
   gsap.from(".insta-handle", { yPercent: 40, opacity: 0, duration: 1.2, ease: "expo.out", scrollTrigger: { trigger: ".insta-handle", start: "top 90%" } });
 
+  await pause();
   /* ---------- PÄTA: znak sa zloží pri príchode a pri prejdení myšou ---------- */
   const foot = gsap.timeline({ paused: true })
     .fromTo(".fm-left", { x: -30 }, { x: 0, duration: 0.7, ease: "power3.out" }, 0)
@@ -214,6 +225,7 @@ function motion() {
     gsap.fromTo(".brand-mark rect:last-child", { y: -14 }, { y: 0, duration: 0.6, ease: "bounce.out" })
   );
 
+  await pause();
   /* ---------- KOĽAJNICA: kde sa nachádzate ---------- */
   const label = $(".rail-label");
   gsap.to(".rail-fill", { scaleY: 1, ease: "none", scrollTrigger: { start: 0, end: "max", scrub: true } });
@@ -226,10 +238,14 @@ function motion() {
   );
 
 
+  await pause();
   /* ---------- PÁS: beží a zrýchľuje sa podľa scrollu ---------- */
   const track = $(".band-track");
   let bandX = 0, vel = 0;
-  const half = () => track.scrollWidth / 2;
+  // šírka pásu sa číta len pri zmene rozloženia, nie v každej snímke (čítanie by vynútilo prepočet stránky)
+  let halfW = track.scrollWidth / 2;
+  ScrollTrigger.addEventListener("refresh", () => (halfW = track.scrollWidth / 2));
+  const half = () => halfW;
   ScrollTrigger.create({ start: 0, end: "max", onUpdate: (st) => { vel = st.getVelocity(); } });
   gsap.ticker.add((_t, dt) => {
     const v = 60 + Math.min(1800, Math.abs(vel)) * 0.6;
@@ -241,6 +257,7 @@ function motion() {
     vel *= 0.92;
   });
 
+  await pause();
   /* ---------- KURZOR a magnetické tlačidlá ---------- */
   if (window.matchMedia("(pointer: fine)").matches) {
     const cur = $(".cursor");
@@ -260,6 +277,7 @@ function motion() {
     });
   }
 
+  await pause();
   /* ---------- NADPISY: písmená sa skladajú pri scrolle ---------- */
   $$<HTMLElement>("main h2:not(.sr)").forEach((h) => {
     if (h.closest(".demos") || h.closest(".services")) return;
@@ -270,6 +288,7 @@ function motion() {
     });
   });
 
+  await pause();
   /* ---------- SLUŽBY: naklonenie podľa rýchlosti ---------- */
   const unskew = gsap.delayedCall(0.12, () => gsap.to(".svc", { skewX: 0, duration: 0.6, ease: "power3.out", overwrite: "auto" })).pause();
   ScrollTrigger.create({
@@ -281,12 +300,15 @@ function motion() {
     },
   });
 
+  await pause();
   /* ---------- DOTAZNÍK: biela plocha sa otvorí ako okno ---------- */
   gsap.fromTo(".form-sec", { clipPath: "inset(12% 8% 12% 8%)" }, {
     clipPath: "inset(0% 0% 0% 0%)", ease: "none",
     scrollTrigger: { trigger: ".form-sec", start: "top bottom", end: "top 25%", scrub: true },
   });
 
-  document.fonts?.ready.then(() => ScrollTrigger.refresh());
-  window.addEventListener("load", () => ScrollTrigger.refresh());
+  // jedno prepočítanie na konci, keď sú hotové písma, obrázky aj všetky animácie
+  const loaded = document.readyState === "complete" ? Promise.resolve() : new Promise<void>((r) => window.addEventListener("load", () => r(), { once: true }));
+  await Promise.all([document.fonts?.ready, loaded]);
+  ScrollTrigger.refresh();
 }

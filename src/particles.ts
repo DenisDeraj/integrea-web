@@ -281,7 +281,19 @@ export function initParticles(reduced: boolean) {
     s.style.transition = "opacity .16s ease";
     s.style.opacity = String(op);
   }
+  // bodky v pokoji nestoja na mieste – pred pohybom ich postav presne na znak
+  let idle = false, prevSc = -1, lastChange = 0;
+  function snapToMark() {
+    idle = false;
+    const nm = markPts.length;
+    if (!nm) return;
+    for (let i = 0; i < N; i++) {
+      const p = markPts[i % nm], o = partOff[p.g ?? 0];
+      px[i] = markRect.x + (p.x + o[0]) * markRect.w; py[i] = markRect.y + (p.y + o[1]) * markRect.h;
+    }
+  }
   function explode() {
+    if (idle) snapToMark();
     phase = 1; exT = 0;
     const cx = markRect.x + markRect.w * 0.5, cy = markRect.y + markRect.h * 0.62;
     for (let i = 0; i < N; i++) {
@@ -313,7 +325,9 @@ export function initParticles(reduced: boolean) {
 
     // úvod: keď štvorec dopadne, znak vybuchne do galaxie; pri návrate hore sa bodky zletia späť
     const inHero = heroP < 1 && sc < H * 3;
-    if (phase !== 1 || exT < 0.05) readMark();
+    // poloha znaku sa číta len keď sa niečo hýbe (scroll, myš, zmena okna); v pokoji netreba
+    if (sc !== prevSc) { lastChange = now; prevSc = sc; }
+    if ((phase !== 1 || exT < 0.05) && (!idle || now - lastChange < 1500)) readMark();
     if (reduced) {
       // obmedzený pohyb: žiadny výbuch ani dobiehanie, len pokojné stavy podľa polohy na stránke
       const ph = sc < H * 0.6 ? 0 : 1;
@@ -344,6 +358,13 @@ export function initParticles(reduced: boolean) {
     if (solid < 0.001) solid = 0;
     // logo sa drží v strede sekcie .finale, takže ho päta neprekryje a pri scrolle ide so stránkou
 
+    // pokoj v úvode: bodky sú skryté v znaku a nič sa nekreslí, výpočet galaxie sa preskočí
+    if (phase === 0 && hole.a === 0 && toLogo === 0 && solid === 0) {
+      if (!idle) { ctx.clearRect(0, 0, W, H); idle = true; }
+      if (!reduced) raf = requestAnimationFrame(frame);
+      return;
+    }
+    if (idle) snapToMark();
     ctx.clearRect(0, 0, W, H);
     // plné logo s dierou pod kurzorom
     if (solid > 0) {
@@ -428,11 +449,11 @@ export function initParticles(reduced: boolean) {
 
   let raf = 0;
   resize();
-  window.addEventListener("resize", resize);
+  window.addEventListener("resize", () => { lastChange = performance.now(); resize(); });
   // len myš; prst na mobile by bunky odtláčal aj po zdvihnutí a rozhádzal písmená
   window.addEventListener("pointermove", (e) => {
     if (e.pointerType !== "mouse") { mouse.x = mouse.y = -9999; return; }
-    mouse.x = e.clientX; mouse.y = e.clientY;
+    mouse.x = e.clientX; mouse.y = e.clientY; lastChange = performance.now();
   }, { passive: true });
   document.documentElement.addEventListener("pointerleave", () => { mouse.x = mouse.y = -9999; });
   document.fonts?.ready.then(() => { scheduleLogo(); measure(); });
